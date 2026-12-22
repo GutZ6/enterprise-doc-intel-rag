@@ -1,0 +1,12 @@
+﻿[
+  {
+    "question": "What programming languages or frameworks are listed in the resume?",
+    "expected_substrings": ["Python", "Java", "React", "SQL"],
+    "expected_filename": "Jake_s_Resume.pdf"
+  },
+  {
+    "question": "Where did Jake go to university and what was his degree?",
+    "expected_substrings": ["Southwestern University", "Bachelor"],
+    "expected_filename": "Jake_s_Resume.pdf"
+  }
+]

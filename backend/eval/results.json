@@ -1,0 +1,26 @@
+[
+  {
+    "mode": "dense",
+    "recall_at_5": 0.72,
+    "recall_at_10": 0.84,
+    "mrr": 0.6272,
+    "avg_ms": 28.2,
+    "p95_ms": 29.5
+  },
+  {
+    "mode": "hybrid",
+    "recall_at_5": 0.72,
+    "recall_at_10": 0.84,
+    "mrr": 0.6659,
+    "avg_ms": 37.7,
+    "p95_ms": 53.0
+  },
+  {
+    "mode": "hybrid_rerank",
+    "recall_at_5": 0.92,
+    "recall_at_10": 0.92,
+    "mrr": 0.9,
+    "avg_ms": 3463.2,
+    "p95_ms": 3695.0
+  }
+]

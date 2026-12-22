@@ -1,0 +1,202 @@
+[
+  {
+    "question": "According to Table 1, what is the maximum path length for the restricted self-attention layer?",
+    "expected_substrings": [
+      "Self-Attention (restricted)",
+      "Maximum Path Length"
+    ],
+    "expected_filename": "1706.03762v7.pdf"
+  },
+  {
+    "question": "What value is shown for the 'Jeopa B-1' metric for the RAG-Token-BM25 model?",
+    "expected_substrings": [
+      "RAG-Token-BM25",
+      "Jeopa B-1"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What BLEU score did the model achieve on the English-to-French translation task?",
+    "expected_substrings": [
+      "BLEU score of 41.8",
+      "training for 3.5 days"
+    ],
+    "expected_filename": "1706.03762v7.pdf"
+  },
+  {
+    "question": "What year was the paper titled \"Language models are unsupervised multitask learners\" published?",
+    "expected_substrings": [
+      "unsupervised multitask learners",
+      "Alec Radford"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "In which conference was the paper titled \"Reinforced mnemonic reader for machine reading comprehension\" published?",
+    "expected_substrings": [
+      "Reinforced mnemonic reader",
+      "fast unsupervised sentence"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "In which city and country was the 2018 EMNLP Workshop SCAI held?",
+    "expected_substrings": [
+      "Brussels, Belgium",
+      "Memory networks"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What learning rate and batch size were used for fine-tuning?",
+    "expected_substrings": [
+      "learning rate of 5e-5",
+      "batch size of 32"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "What are the only new parameters introduced during fine-tuning?",
+    "expected_substrings": [
+      "final hidden vector",
+      "classification layer weights"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "What BLEU score does the big transformer model achieve on the WMT 2014 English-to-German translation task?",
+    "expected_substrings": [
+      "big transformer model",
+      "BLEU score of 28"
+    ],
+    "expected_filename": "1706.03762v7.pdf"
+  },
+  {
+    "question": "How many test examples are in the SearchQA splits used for Jeopardy question generation?",
+    "expected_substrings": [
+      "SearchQA splits",
+      "27K test examples"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "When was the MS MARCO dataset paper published?",
+    "expected_substrings": [
+      "November 2016",
+      "MS MARCO"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "Which publication venue is listed for the 2019 work titled \"SuperGLUE: A Stickier Benchmark for GeneralPurpose Language Understanding Systems\"?",
+    "expected_substrings": [
+      "Advances in Neural",
+      "SuperGLUE: A Stickier Benchmark"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What is the reported increase in MNLI Dev accuracy when BERTBASE is trained for 1M steps versus 500k steps?",
+    "expected_substrings": [
+      "BERTBASE achieves almost",
+      "1M steps compared"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "In which appendix are the \"Effect of Number of Training Steps\" and \"Ablation for Different Masking Procedures\" presented?",
+    "expected_substrings": [
+      "Effect of Number",
+      "Masked LM and"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "According to the excerpt, how should the Law's application be?",
+    "expected_substrings": [
+      "The Law will",
+      "in my opinion"
+    ],
+    "expected_filename": "1706.03762v7.pdf"
+  },
+  {
+    "question": "What is the maximum time required to replicate all results on a single Cloud TPU?",
+    "expected_substrings": [
+      "at most 1 hour",
+      "single Cloud TPU"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "During training, which encoder is kept fixed while the other is fine\u2011tuned?",
+    "expected_substrings": [
+      "document encoder BERT",
+      "query encoder BERT"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What are the three Jeopardy Question sections of The Divine Comedy mentioned in the excerpt?",
+    "expected_substrings": [
+      "Maximum Inner Product Search",
+      "Jeopardy Question sections:"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What year was the paper titled \"Massive exploration of neural machine translation architectures\" published?",
+    "expected_substrings": [
+      "neural machine translation",
+      "Long short-term memory-networks"
+    ],
+    "expected_filename": "1706.03762v7.pdf"
+  },
+  {
+    "question": "What are the two steps in the framework described in the excerpt?",
+    "expected_substrings": [
+      "_pre-training_ and _fine-tuning_",
+      "multi-layer bidirectional Transformer"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "In which city and month/year was the paper \"neural machine translation with joint textual and phonetic embedding\" presented?",
+    "expected_substrings": [
+      "Florence, Italy",
+      "July 2019"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What is the reported performance gap between RAG scores and state-of-the-art models for 3-way classification on FEVER?",
+    "expected_substrings": [
+      "within 4.3%",
+      "3-way classification"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "According to the excerpt, what architecture does the retrieval component p\u03b7 (z|x) follow?",
+    "expected_substrings": [
+      "bi-encoder architecture",
+      "Maximum Inner Product Search"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  },
+  {
+    "question": "What baseline accuracy is achieved by predicting the majority class for the WNLI dataset?",
+    "expected_substrings": [
+      "Microsoft Research Paraphrase Corpus",
+      "majority class"
+    ],
+    "expected_filename": "1810.04805v2.pdf"
+  },
+  {
+    "question": "What is the currency needed in Scotland?",
+    "expected_substrings": [
+      "currency needed in Scotland",
+      "pound sterling"
+    ],
+    "expected_filename": "2005.11401v4.pdf"
+  }
+]
