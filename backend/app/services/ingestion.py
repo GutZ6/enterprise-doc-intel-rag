@@ -3,7 +3,7 @@ import uuid
 from pathlib import Path
 
 import docx
-import pymupdf4llm
+import fitz
 import tiktoken
 
 from app.database import SessionLocal
@@ -22,8 +22,11 @@ def _extract_heading(text: str) -> str | None:
 
 
 def _chunk_text(
-    text: str, page_number: int | None = None, section_title: str | None = None,
-    max_tokens: int = 450, overlap: int = 60,
+    text: str,
+    page_number: int | None = None,
+    section_title: str | None = None,
+    max_tokens: int = 450,
+    overlap: int = 60,
 ) -> list[dict]:
     tokens = _tokenizer.encode(text)
     if not tokens:
@@ -36,11 +39,13 @@ def _chunk_text(
         end = start + max_tokens
         chunk_str = _tokenizer.decode(tokens[start:end]).strip()
         if chunk_str:
-            chunks.append({
-                "content": chunk_str,
-                "page_number": page_number,
-                "section_title": _extract_heading(chunk_str) or section_title,
-            })
+            chunks.append(
+                {
+                    "content": chunk_str,
+                    "page_number": page_number,
+                    "section_title": _extract_heading(chunk_str) or section_title,
+                }
+            )
         if end >= len(tokens):
             break
         start += step
@@ -51,17 +56,12 @@ def extract_and_chunk(file_path: Path, file_type: str) -> list[dict]:
     all_chunks: list[dict] = []
 
     if file_type == "pdf":
-        pages = pymupdf4llm.to_markdown(str(file_path), page_chunks=True)
-        last_section = None
-        for idx, page in enumerate(pages):
-            text = (page.get("text") or "").strip()
-            if not text:
-                continue
-            page_num = page.get("metadata", {}).get("page") or (idx + 1)
-            page_chunks = _chunk_text(text, page_number=int(page_num), section_title=last_section)
-            if page_chunks and page_chunks[-1]["section_title"]:
-                last_section = page_chunks[-1]["section_title"]
-            all_chunks.extend(page_chunks)
+        with fitz.open(str(file_path)) as pdf:
+            for idx, page in enumerate(pdf):
+                text = page.get_text("text").strip()
+                if not text:
+                    continue
+                all_chunks.extend(_chunk_text(text, page_number=idx + 1))
 
     elif file_type == "docx":
         doc = docx.Document(str(file_path))
@@ -70,7 +70,9 @@ def extract_and_chunk(file_path: Path, file_type: str) -> list[dict]:
 
         def flush_buffer():
             if buffer:
-                all_chunks.extend(_chunk_text("\n".join(buffer), section_title=current_section))
+                all_chunks.extend(
+                    _chunk_text("\n".join(buffer), section_title=current_section)
+                )
                 buffer.clear()
 
         for para in doc.paragraphs:
@@ -83,7 +85,10 @@ def extract_and_chunk(file_path: Path, file_type: str) -> list[dict]:
             buffer.append(text)
 
         for table in doc.tables:
-            rows = [" | ".join(cell.text.strip() for cell in row.cells) for row in table.rows]
+            rows = [
+                " | ".join(cell.text.strip() for cell in row.cells)
+                for row in table.rows
+            ]
             if rows:
                 buffer.append("\n".join(rows))
         flush_buffer()
