@@ -143,7 +143,7 @@ Open `http://localhost:3000`.
 From `backend/` (with `.venv` activated):
 
 ```bash
-# Unit & API tests (8 passing)
+# Unit & API tests (32 passing)
 python -m pytest
 
 # Retrieval benchmark
