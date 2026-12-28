@@ -106,10 +106,11 @@ def retrieve_chunks(
         return fused[:top_k], (time.perf_counter() - t0) * 1000
 
     reranker = get_reranker()
-    pairs = [(query, c["content"]) for c in fused]
+    rerank_candidates = fused[:10]
+    pairs = [(query, c["content"]) for c in rerank_candidates]
     rerank_scores = reranker.predict(pairs)
-    for item, r_score in zip(fused, rerank_scores):
+    for item, r_score in zip(rerank_candidates, rerank_scores):
         item["score"] = float(r_score)
 
-    reranked = sorted(fused, key=lambda x: x["score"], reverse=True)[:top_k]
+    reranked = sorted(rerank_candidates, key=lambda x: x["score"], reverse=True)[:top_k]
     return reranked, (time.perf_counter() - t0) * 1000

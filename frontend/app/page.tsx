@@ -108,7 +108,7 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [question, setQuestion] = useState("");
-  const [mode, setMode] = useState<RetrievalMode>("hybrid_rerank");
+  const [mode, setMode] = useState<RetrievalMode>("hybrid");
   const [querying, setQuerying] = useState(false);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -119,7 +119,8 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const deletingDocIdsRef = useRef(new Set<string>());
   const citationRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const answerEndRef = useRef<HTMLDivElement | null>(null);
+  const latestTurnRef = useRef<HTMLElement | null>(null);
+  const pendingScrollTurnIdRef = useRef<string | null>(null);
 
   const fetchDocs = useCallback(async () => {
     try {
@@ -145,8 +146,11 @@ export default function Home() {
   }, [docs, fetchDocs]);
 
   useEffect(() => {
-    if (querying) answerEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, querying]);
+    const pendingTurnId = pendingScrollTurnIdRef.current;
+    if (!pendingTurnId || turns[0]?.id !== pendingTurnId || !latestTurnRef.current) return;
+    latestTurnRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    pendingScrollTurnIdRef.current = null;
+  }, [turns]);
 
   const uploadOne = (file: File) =>
     new Promise<DocItem>((resolve, reject) => {
@@ -261,6 +265,7 @@ export default function Home() {
       faithfulness: null,
       streaming: true,
     };
+    pendingScrollTurnIdRef.current = turnId;
     setTurns((prev) => [newTurn, ...prev]);
     setQuerying(true);
     setQueryError(null);
@@ -641,7 +646,11 @@ export default function Home() {
                   : verdict === "partial" ? "border-amber-400/20 bg-amber-400/[0.07] text-amber-200"
                   : "border-rose-400/20 bg-rose-400/[0.07] text-rose-300";
                 return (
-                  <article key={turn.id} className="overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0d0d10]">
+                  <article
+                    key={turn.id}
+                    ref={turn.id === turns[0]?.id ? latestTurnRef : null}
+                    className="scroll-mt-24 overflow-hidden rounded-2xl border border-zinc-800/90 bg-[#0d0d10]"
+                  >
                     <div className="border-b border-zinc-800/70 px-4 py-4 sm:px-5">
                       <div className="flex items-start gap-3">
                         <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-zinc-800/80 text-zinc-400"><MessageSquareText className="h-3.5 w-3.5" /></span>
@@ -735,11 +744,9 @@ export default function Home() {
                   </article>
                 );
               })}
-              <div ref={answerEndRef} />
             </div>
             </>
           )}
-          {turns.length > 0 && <div ref={answerEndRef} className="h-1" />}
           <footer className="mt-auto pt-10 text-center text-[10px] text-zinc-700">
             Answers are generated from your indexed documents. Verify important details against the cited sources.
           </footer>
