@@ -104,6 +104,7 @@ export default function Home() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingDocIds, setDeletingDocIds] = useState<string[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [question, setQuestion] = useState("");
@@ -116,6 +117,7 @@ export default function Home() {
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const deletingDocIdsRef = useRef(new Set<string>());
   const citationRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const answerEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -124,7 +126,7 @@ export default function Home() {
       const res = await fetch(`${API_URL}/documents`);
       if (!res.ok) throw new Error("Unable to load documents.");
       const data: DocItem[] = await res.json();
-      setDocs(data);
+      setDocs(data.filter((doc) => !deletingDocIdsRef.current.has(doc.id)));
     } catch (error) {
       console.error("Document list refresh failed:", error);
     }
@@ -206,14 +208,32 @@ export default function Home() {
   };
 
   const handleDelete = async (id: string) => {
+    const docIndex = docs.findIndex((doc) => doc.id === id);
+    const doc = docs[docIndex];
+    if (!doc || deletingDocIdsRef.current.has(id)) return;
+
+    const wasSelected = selectedDocIds.includes(id);
+    deletingDocIdsRef.current.add(id);
+    setDeletingDocIds((prev) => [...prev, id]);
     setDeleteError(null);
+    setDocs((prev) => prev.filter((item) => item.id !== id));
+    setSelectedDocIds((prev) => prev.filter((item) => item !== id));
     try {
       const res = await fetch(`${API_URL}/documents/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`Could not delete document (${res.status}).`);
-      setSelectedDocIds((prev) => prev.filter((item) => item !== id));
       await fetchDocs();
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : "Document delete failed.");
+      setDocs((prev) => {
+        if (prev.some((item) => item.id === id)) return prev;
+        const restored = [...prev];
+        restored.splice(Math.min(docIndex, restored.length), 0, doc);
+        return restored;
+      });
+      if (wasSelected) setSelectedDocIds((prev) => prev.includes(id) ? prev : [...prev, id]);
+      setDeleteError(`${doc.filename}: ${error instanceof Error ? error.message : "Document delete failed."}`);
+    } finally {
+      deletingDocIdsRef.current.delete(id);
+      setDeletingDocIds((prev) => prev.filter((item) => item !== id));
     }
   };
 
@@ -269,6 +289,7 @@ export default function Home() {
       const decoder = new TextDecoder();
       let buffer = "";
       let receivedDone = false;
+      let receivedFirstToken = false;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -287,8 +308,12 @@ export default function Home() {
               ? { ...turn, mode: payload.mode, retrieval_latency_ms: payload.retrieval_latency_ms, citations: payload.citations }
               : turn));
           } else if (eventName === "token") {
+            if (!receivedFirstToken) {
+              receivedFirstToken = true;
+              window.clearTimeout(warmupTimer);
+            }
             setTurns((prev) => prev.map((turn) => turn.id === turnId
-              ? { ...turn, answer: turn.answer + payload.delta }
+              ? { ...turn, answer: turn.answer + payload.delta, warmingUp: false }
               : turn));
           } else if (eventName === "done") {
             receivedDone = true;
@@ -322,27 +347,30 @@ export default function Home() {
   };
 
   const renderInline = (turnId: string, text: string, keyPrefix: string) => {
-    const tokens = text.split(/(\[\d+\]|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
-    return tokens.map((token, index) => {
-      const key = `${keyPrefix}-${index}`;
-      const citation = token.match(/^\[(\d+)\]$/);
-      if (citation) {
+    const renderCitationTokens = (value: string, prefix: string) =>
+      value.split(/(\[\d+\])/g).map((token, index) => {
+        const key = `${prefix}-citation-${index}`;
+        const citation = token.match(/^\[(\d+)\]$/);
+        if (!citation) return <React.Fragment key={key}>{token}</React.Fragment>;
         const number = Number(citation[1]);
         const isActive = activeCitation === `${turnId}:${number}`;
         return (
           <button key={key} type="button" onClick={() => jumpToCitation(turnId, number)}
             aria-label={`Jump to source ${number}`}
-            className={`mx-0.5 inline-flex items-center rounded-md border px-1.5 py-0.5 align-baseline text-[11px] font-semibold transition ${
+            className={`mx-0.5 inline-flex items-center rounded-md border px-1.5 py-0.5 align-baseline text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 ${
               isActive ? "border-indigo-400/50 bg-indigo-400/20 text-indigo-200" : "border-indigo-400/20 bg-indigo-400/10 text-indigo-300 hover:bg-indigo-400/20"
             }`}>
             [{number}]
           </button>
         );
-      }
-      if (token.startsWith("**") && token.endsWith("**")) return <strong key={key} className="font-semibold text-zinc-50">{token.slice(2, -2)}</strong>;
+      });
+    const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+    return tokens.map((token, index) => {
+      const key = `${keyPrefix}-${index}`;
+      if (token.startsWith("**") && token.endsWith("**")) return <strong key={key} className="font-semibold text-zinc-50">{renderCitationTokens(token.slice(2, -2), key)}</strong>;
       if (token.startsWith("`") && token.endsWith("`")) return <code key={key} className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[0.9em] text-indigo-200">{token.slice(1, -1)}</code>;
-      if (token.startsWith("*") && token.endsWith("*")) return <em key={key}>{token.slice(1, -1)}</em>;
-      return <React.Fragment key={key}>{token}</React.Fragment>;
+      if (token.startsWith("*") && token.endsWith("*")) return <em key={key}>{renderCitationTokens(token.slice(1, -1), key)}</em>;
+      return <React.Fragment key={key}>{renderCitationTokens(token, key)}</React.Fragment>;
     });
   };
 
@@ -388,15 +416,22 @@ export default function Home() {
     }
   };
 
+  const clearConversation = () => {
+    setTurns([]);
+    setQueryError(null);
+    setActiveCitation(null);
+    setSourcesOpen({});
+  };
+
   const readyCount = docs.filter((doc) => doc.status === "ready").length;
   const totalChunks = docs.reduce((sum, doc) => sum + (doc.status === "ready" ? doc.chunk_count : 0), 0);
   const filteredReadyCount = selectedDocIds.length > 0 ? selectedDocIds.length : readyCount;
   const apiDocsUrl = `${API_URL.replace(/\/$/, "")}/docs`;
 
   return (
-    <div className="relative flex min-h-screen overflow-hidden bg-[#09090b] text-zinc-100 selection:bg-indigo-400/30">
+    <div className="relative min-h-screen bg-[#09090b] text-zinc-100 selection:bg-indigo-400/30">
       {sidebarOpen && <button aria-label="Close document sidebar" onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-black/65 backdrop-blur-sm lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[min(88vw,340px)] shrink-0 flex-col border-r border-zinc-800/80 bg-[#0d0d10] transition-transform duration-300 lg:static lg:z-auto lg:w-[310px] lg:translate-x-0 ${
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[min(88vw,340px)] shrink-0 flex-col border-r border-zinc-800/80 bg-[#0d0d10] transition-transform duration-300 lg:w-[300px] lg:translate-x-0 ${
         sidebarOpen ? "translate-x-0" : "-translate-x-full"
       }`}>
         <div className="flex h-[72px] items-center justify-between border-b border-zinc-800/80 px-5">
@@ -433,9 +468,9 @@ export default function Home() {
             </span>
             {uploading && <span className="mt-3 block h-1 overflow-hidden rounded-full bg-zinc-800"><span className="block h-full rounded-full bg-indigo-400 transition-all duration-200" style={{ width: `${uploadProgress}%` }} /></span>}
           </button>
-          {uploadNotice && <div className="mt-3 flex gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2.5 text-[11px] leading-5 text-amber-200"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{uploadNotice}</div>}
-          {uploadError && <div role="alert" className="mt-3 flex gap-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.06] p-2.5 text-[11px] leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{uploadError}</div>}
-          {deleteError && <div role="alert" className="mt-3 flex gap-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.06] p-2.5 text-[11px] leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{deleteError}</div>}
+          {uploadNotice && <div role="status" className="mt-3 flex gap-2 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] p-2.5 text-[11px] leading-5 text-amber-200"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{uploadNotice}</div>}
+          {uploadError && <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.06] p-2.5 text-[11px] leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1">{uploadError}</span><button type="button" aria-label="Dismiss upload error" onClick={() => setUploadError(null)} className="text-rose-200/60 transition hover:text-rose-100"><X className="h-3.5 w-3.5" /></button></div>}
+          {deleteError && <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/[0.06] p-2.5 text-[11px] leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="min-w-0 flex-1"><span className="font-medium">Delete failed. </span>{deleteError}</span><button type="button" aria-label="Dismiss delete error" onClick={() => setDeleteError(null)} className="text-rose-200/60 transition hover:text-rose-100"><X className="h-3.5 w-3.5" /></button></div>}
         </div>
 
         <div className="mt-7 flex items-center justify-between px-5">
@@ -449,6 +484,12 @@ export default function Home() {
           <span>{docs.length} {docs.length === 1 ? "document" : "documents"}</span>
           <span>{selectedDocIds.length ? `${selectedDocIds.length} selected` : "All searchable"}</span>
         </div>
+        {deletingDocIds.length > 0 && (
+          <div role="status" className="mx-4 mt-2 flex items-center gap-2 rounded-md border border-zinc-800/80 bg-zinc-900/50 px-2.5 py-2 text-[10px] text-zinc-400">
+            <Loader2 className="h-3 w-3 animate-spin text-indigo-300" />
+            Removing {deletingDocIds.length === 1 ? "document" : `${deletingDocIds.length} documents`}…
+          </div>
+        )}
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
           {docs.length === 0 ? (
             <div className="mx-1 mt-2 rounded-xl border border-dashed border-zinc-800 p-5 text-center">
@@ -460,7 +501,8 @@ export default function Home() {
             const checked = selectedDocIds.includes(doc.id);
             const statusClass = doc.status === "ready" ? "border-emerald-400/20 bg-emerald-400/[0.07] text-emerald-300"
               : doc.status === "failed" ? "border-rose-400/20 bg-rose-400/[0.07] text-rose-300"
-              : "border-amber-400/20 bg-amber-400/[0.07] text-amber-200";
+              : doc.status === "processing" ? "border-indigo-400/20 bg-indigo-400/[0.07] text-indigo-200"
+              : "border-zinc-700/70 bg-zinc-800/50 text-zinc-400";
             return (
               <div key={doc.id} className={`group rounded-lg border px-2.5 py-2 transition ${checked ? "border-indigo-400/20 bg-indigo-400/[0.06]" : "border-transparent hover:border-zinc-800 hover:bg-zinc-900/70"}`}>
                 <div className="flex items-start gap-2.5">
@@ -472,7 +514,7 @@ export default function Home() {
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-[22px]">
                       <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-medium capitalize ${statusClass}`}>
-                        {(doc.status === "processing" || doc.status === "pending") && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
+                        {doc.status === "processing" && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
                         {doc.status === "ready" && <CheckCircle2 className="h-2.5 w-2.5" />}
                         {doc.status === "failed" && <AlertCircle className="h-2.5 w-2.5" />}
                         {doc.status}
@@ -503,10 +545,10 @@ export default function Home() {
         </div>
       </aside>
 
-      <main className="flex min-h-screen min-w-0 flex-1 flex-col">
+      <main className="flex min-h-screen min-w-0 flex-col lg:ml-[300px]">
         <header className="sticky top-0 z-20 border-b border-zinc-800/70 bg-[#09090b]/90 backdrop-blur-xl">
-          <div className="mx-auto flex min-h-[72px] max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-7">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="mx-auto flex min-h-[72px] max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:flex-nowrap sm:gap-4 sm:px-7 sm:py-0">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <button onClick={() => setSidebarOpen(true)} aria-label="Open document library" className="rounded-lg border border-zinc-800 p-2 text-zinc-400 transition hover:bg-zinc-800 lg:hidden"><Menu className="h-4 w-4" /></button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -518,11 +560,11 @@ export default function Home() {
                 </p>
               </div>
             </div>
-            <div className="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900/70 p-1">
+            <div role="group" aria-label="Retrieval mode" className="flex w-full items-center gap-0.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 p-1 sm:w-auto">
               {MODE_OPTIONS.map((option) => (
                 <button key={option.value} type="button" onClick={() => setMode(option.value)} title={option.hint}
-                  className={`shrink-0 rounded-md px-2.5 py-1.5 text-[10px] font-medium transition sm:px-3 sm:text-[11px] ${
-                    mode === option.value ? "bg-zinc-700/80 text-zinc-100 shadow-sm" : "text-zinc-500 hover:text-zinc-300"
+                  className={`min-w-0 flex-1 rounded-md px-2 py-1.5 text-[10px] font-medium transition sm:flex-none sm:px-3 sm:text-[11px] ${
+                    mode === option.value ? "border border-indigo-400/20 bg-indigo-400/[0.10] text-indigo-100 shadow-sm" : "border border-transparent text-zinc-500 hover:text-zinc-300"
                   }`}>
                   {option.label}
                 </button>
@@ -557,7 +599,7 @@ export default function Home() {
             </div>
           </form>
 
-          {queryError && <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-400/20 bg-rose-400/[0.06] px-3.5 py-3 text-xs leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>{queryError}</span><button aria-label="Dismiss error" onClick={() => setQueryError(null)} className="ml-auto text-rose-200/60 hover:text-rose-100"><X className="h-4 w-4" /></button></div>}
+          {queryError && <div role="alert" className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-400/20 bg-rose-400/[0.06] px-3.5 py-3 text-xs leading-5 text-rose-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>{queryError}</span><button type="button" aria-label="Dismiss error" onClick={() => setQueryError(null)} className="ml-auto text-rose-200/60 hover:text-rose-100"><X className="h-4 w-4" /></button></div>}
 
           {turns.length === 0 ? (
             <div className="mt-2">
@@ -585,6 +627,13 @@ export default function Home() {
               )}
             </div>
           ) : (
+            <>
+            <div className="mb-3 flex items-center justify-between px-1">
+              <p className="text-[10px] font-medium uppercase tracking-[0.13em] text-zinc-600">Conversation <span className="ml-1 text-zinc-500">{turns.length}</span></p>
+              <button type="button" onClick={clearConversation} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-[10px] text-zinc-600 transition hover:bg-zinc-800/70 hover:text-zinc-300">
+                <X className="h-3 w-3" /> Clear
+              </button>
+            </div>
             <div className="space-y-5">
               {turns.map((turn) => {
                 const verdict = turn.faithfulness?.verdict;
@@ -619,10 +668,10 @@ export default function Home() {
                           <div className="h-3 w-[92%] animate-pulse rounded bg-zinc-800/70" />
                           <div className="h-3 w-[76%] animate-pulse rounded bg-zinc-800/70" />
                           <div className="h-3 w-[55%] animate-pulse rounded bg-zinc-800/70" />
-                          {turn.warmingUp && <p className="pt-1 text-[11px] text-zinc-500">Warming up model… your answer will appear shortly.</p>}
+                          {turn.warmingUp && <p className="pt-1 text-[11px] text-zinc-500">Warming up model on first request… your answer will appear shortly.</p>}
                         </div>
                       ) : (
-                        <div className="text-[13px] leading-7 text-zinc-300">
+                        <div className="break-words text-[13px] leading-7 text-zinc-300">
                           {turn.answer ? renderAnswer(turn.id, turn.answer) : <p className="text-zinc-500">No answer generated.</p>}
                           {turn.streaming && <span className="ml-1 inline-block h-4 w-1 animate-pulse rounded-full bg-indigo-300 align-middle" />}
                         </div>
@@ -641,17 +690,16 @@ export default function Home() {
                           {copiedTurnId === turn.id ? "Copied" : "Copy answer"}
                         </button>
                         {turn.citations.length > 0 && (
-                          <button type="button" onClick={() => setSourcesOpen((prev) => ({ ...prev, [turn.id]: !prev[turn.id] }))} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] text-zinc-500 transition hover:bg-zinc-800/70 hover:text-zinc-200">
+                          <button type="button" onClick={() => setSourcesOpen((prev) => ({ ...prev, [turn.id]: !prev[turn.id] }))} aria-expanded={Boolean(sourcesOpen[turn.id])} aria-controls={`sources-${turn.id}`} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[10px] text-zinc-500 transition hover:bg-zinc-800/70 hover:text-zinc-200">
                             {sourcesOpen[turn.id] ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                             Sources <span className="text-zinc-600">{turn.citations.length}</span>
                           </button>
                         )}
                       </div>
-                      <button type="button" onClick={() => { setTurns([]); setQueryError(null); setActiveCitation(null); setSourcesOpen({}); }} className="rounded-md px-2 py-1.5 text-[10px] text-zinc-600 transition hover:bg-zinc-800/70 hover:text-zinc-300">Clear history</button>
                     </div>
 
-                    {sourcesOpen[turn.id] && turn.citations.length > 0 && (
-                      <section className="border-t border-zinc-800/70 bg-zinc-900/20 p-4 sm:px-5">
+                    {turn.citations.length > 0 && (
+                      <section id={`sources-${turn.id}`} hidden={!sourcesOpen[turn.id]} className="border-t border-zinc-800/70 bg-zinc-900/20 p-4 sm:px-5">
                         <div className="mb-3 flex items-center justify-between">
                           <div>
                             <h4 className="text-[11px] font-semibold text-zinc-300">Verifiable sources</h4>
@@ -689,6 +737,7 @@ export default function Home() {
               })}
               <div ref={answerEndRef} />
             </div>
+            </>
           )}
           {turns.length > 0 && <div ref={answerEndRef} className="h-1" />}
           <footer className="mt-auto pt-10 text-center text-[10px] text-zinc-700">
